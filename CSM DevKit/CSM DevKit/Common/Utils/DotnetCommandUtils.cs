@@ -26,8 +26,14 @@ public class DotnetCommandUtils
     }
 
     /// <inheritdoc/>
-    public SystemCommandOutput Build(string workingDir) {
-        return CmdInvoker.Invoke("build", workingDir);
+    public SystemCommandOutput Build(string workingDir, List<string>? @params = null) {
+        List<string> cmdParams = @params ?? [];
+        string command = "build";
+        if (cmdParams.Count != 0) {
+            command += " -p:" + string.Join(" -p:", cmdParams);
+        }
+
+        return CmdInvoker.Invoke(command, workingDir);
     }
 
     /// <inheritdoc/>

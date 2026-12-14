@@ -5,18 +5,18 @@ using System.Reflection;
 using CSharp_Database_Extension.Abstractions.Interfaces;
 using CSharp_Database_Extension.Common.Enums;
 
-using CSharp_Extension.Common.Utils;
+using CSharp_Extension.Common.Extensions;
+using CSharp_Extension.Common.Utils.Abstractions.Interfaces;
 using CSharp_Extension.Errors;
 
-using CSM_DevKit.Common;
 using CSM_DevKit.Common.Models;
 using CSM_DevKit.Common.Spectre.Columns;
 using CSM_DevKit.Common.Utils.Abstractions;
 using CSM_DevKit.Options;
 
-using CSharpMigrationFT = CSM_DevKit.Common.Constants.FileTemplates.CSharpMigrationDesigner;
-
 using Spectre.Console;
+
+using CSharpMigrationFT = CSM_DevKit.Common.Constants.FileTemplates.CSharpMigrationDesigner;
 
 namespace CSM_DevKit.Commands;
 
@@ -52,6 +52,11 @@ public class MigrateDatabaseCommand : Command {
     readonly ICommandUtils _cmdUtils;
 
     /// <summary>
+    ///     Console utilities.
+    /// </summary>
+    readonly IConsoleUtils _consoleUtils;
+
+    /// <summary>
     ///     Dependency that handles [.Net] command invokations.
     /// </summary>
     readonly IDotnetCommandUtils _dotnetCmdUtils;
@@ -69,6 +74,7 @@ public class MigrateDatabaseCommand : Command {
     /// </param>
     public MigrateDatabaseCommand(
         ICommandUtils cmdUtils,
+        IConsoleUtils consoleUtils,
         IDotnetCommandUtils dotnetCmdUtils,
         IFileTemplatesUtils fileTemplateUtils
     )
@@ -77,6 +83,7 @@ public class MigrateDatabaseCommand : Command {
         "Generates EntityFramework migration scripts"
     ) {
         _cmdUtils = cmdUtils;
+        _consoleUtils = consoleUtils;
         _dotnetCmdUtils = dotnetCmdUtils;
         _fileTemplateUtils = fileTemplateUtils;
 
@@ -128,9 +135,9 @@ public class MigrateDatabaseCommand : Command {
                 }
             );
 
-        // Step 3 - Determinate databases to migrate and migrate them.
+        // Step 3 - Determinate dbTypes to migrate and migrate them.
         (List<DatabaseProjectMetadata> Databases, List<string> migrations) = MigrateDatabases(parseResult, solutionDir, databaseProjects);
-        ConsoleUtils.Announce(
+        _consoleUtils.Announce(
                 $"Succesful migrations",
                 new Dictionary<string, object?> {
                         { "Databases", string.Join(", ", Databases.Select(prj => prj.Name)) },
@@ -167,7 +174,7 @@ public class MigrateDatabaseCommand : Command {
         } else if (!autoSelect) {
 
             MultiSelectionPrompt<string> selectionPrompt = new() {
-                Title = "Select databases to migrate",
+                Title = "Select dbTypes to migrate",
                 Required = true,
                 PageSize = 10,
                 InstructionsText = "[grey](Press [blue]<space>[/] to toggle, "
@@ -233,19 +240,19 @@ public class MigrateDatabaseCommand : Command {
 
                                     foreach (DatabaseProviders provider in toUseProviders) {
                                         statusContext.Status($"Detecting ({provider}) migration project");
-                                        string migrationName = $"{toMigrateProject.Name}.{provider}";
+                                        string migrationName = $"{toMigrateProject.Assembly.GetName().Name}.{provider}";
 
-                                        DirectoryInfo solutionDirInfo = new(solutionDir);
-                                        FileInfo? projFile = solutionDirInfo.GetFiles($"{migrationName}.csproj", SearchOption.AllDirectories).FirstOrDefault();
+                                        DirectoryInfo slnDirInfo = new(solutionDir);
+                                        FileInfo? prjFile = slnDirInfo.GetFiles($"{migrationName}.csproj", SearchOption.AllDirectories).FirstOrDefault();
 
                                         // Provider migrations project doesn´t exist, we create one.
-                                        if (projFile == null) {
+                                        if (prjFile == null) {
                                             statusContext.Status($"Creating migration project for {provider}");
                                             _dotnetCmdUtils.CreateProject(migrationName, solutionDir);
-                                            projFile = solutionDirInfo.GetFiles($"{migrationName}.csproj", SearchOption.AllDirectories).FirstOrDefault();
+                                            prjFile = slnDirInfo.GetFiles($"{migrationName}.csproj", SearchOption.AllDirectories).FirstOrDefault();
                                         }
 
-                                        if (projFile == null)
+                                        if (prjFile == null)
                                             throw new SystemError(
                                                     "Migrations project not found",
                                                     data: new Dictionary<string, object?> {
@@ -256,9 +263,10 @@ public class MigrateDatabaseCommand : Command {
 
                                         // Here we have the provider migrations project.
                                         statusContext.Status($"Referencing database context project");
-                                        string slnDbPrjRelative = Path.GetRelativePath(solutionDir, $"{toMigrateProject.Location}{Path.DirectorySeparatorChar}{toMigrateProject.Name}.csproj");
+                                        string slnDbPrjRelative = Path.GetRelativePath(solutionDir, $"{toMigrateProject.Location}{Path.DirectorySeparatorChar}{migrationName}.csproj");
 
-                                        SystemCommandOutput databaseReferenceOutput = _dotnetCmdUtils.Reference(migrationName, slnDbPrjRelative, solutionDir); // Referencing database context.
+                                        // Referencing database context.
+                                        SystemCommandOutput databaseReferenceOutput = _dotnetCmdUtils.Reference(migrationName, toMigrateProject.Assembly.GetName().Name ?? "", solutionDir);
                                         if (databaseReferenceOutput.ExitCode != 0) {
                                             throw new SystemError(databaseReferenceOutput.Error);
                                         }
@@ -295,13 +303,14 @@ public class MigrateDatabaseCommand : Command {
                                             );
 
                                         // --> Configuring project. 
-                                        string templateClassFile = Path.Combine(projFile!.Directory!.FullName, "Class1.cs");
+                                        string templateClassFile = Path.Combine(prjFile!.Directory!.FullName, "Class1.cs");
                                         if (File.Exists(templateClassFile)) {
                                             File.Delete(templateClassFile);
                                         }
 
                                         statusContext.Status($"Generating migrations design factory file");
-                                        string factoryFilePath = Path.Combine(projFile!.Directory!.FullName, $"{toMigrateProject.Name}.DesignFactory.cs");
+                                        string designerFileName = $"{migrationName}.Designer";
+                                        string designerFilePath = Path.Combine(prjFile!.Directory!.FullName, $"{designerFileName}.cs");
                                         string providerMethod = provider switch {
                                             DatabaseProviders.SQLServer => "UseSqlServer",
                                             DatabaseProviders.PostgresSQL => "UseNpgsql",
@@ -312,18 +321,20 @@ public class MigrateDatabaseCommand : Command {
                                                     }
                                                 ),
                                         };
-                                        
-                                        string fileTemplate = _fileTemplateUtils.Get(CSharpMigrationFT.FileName);
-                                        Dictionary<string, string> replesTokens = new() {
+
+                                        Dictionary<string, string> replacements = new Dictionary<string, string>() {
                                             { CSharpMigrationFT.NamespaceToken, migrationName },
                                             { CSharpMigrationFT.DateToken, DateTime.UtcNow.ToString() },
                                             { CSharpMigrationFT.DatabaseContextToken, toMigrateProject.DatabaseContext.Name },
-                                            { CSharpMigrationFT.DatabaseProviderToken, $"{nameof(DatabaseProviders)}.{provider}" }
+                                            { CSharpMigrationFT.DatabaseProviderToken, $"{nameof(DatabaseProviders)}.{provider}" },
+                                            { CSharpMigrationFT.ClassNameToken, designerFileName.Replace('.', '_') }
                                         };
-                                        foreach(KeyValuePair<string, string> replaceToken in replesTokens) {
-                                            fileTemplate = fileTemplate.Replace($"{{{replaceToken.Key}}}", replaceToken.Value);
-                                        }
-                                        await File.WriteAllTextAsync(factoryFilePath, fileTemplate);
+
+                                        string fileTemplate = _fileTemplateUtils.Get(CSharpMigrationFT.FileName);
+                                        fileTemplate = fileTemplate.ReplaceTokens(replacements);
+
+
+                                        await File.WriteAllTextAsync(designerFilePath, fileTemplate);
 
                                         statusContext.Status("Restoring solution after generation");
                                         _dotnetCmdUtils.Restore(solutionDir);
@@ -334,7 +345,7 @@ public class MigrateDatabaseCommand : Command {
                                                 comment,
                                                 Path.GetRelativePath(
                                                         solutionDir,
-                                                        projFile.FullName
+                                                        prjFile.FullName
                                                     )
                                             );
 
@@ -382,73 +393,51 @@ public class MigrateDatabaseCommand : Command {
                     maxValue: 4
                 );
 
-        string solutionDir = workingDir;
-        if (!isSolutionDir) {
-            // When workingDir is a project dir, we want to find the immediate solution dir.
-            DirectoryInfo? current = new(workingDir);
-
-            string? solutionDirTmp = null;
-            while (solutionDirTmp == null && current != null) {
-                bool hasSolution = current.EnumerateFiles("*.sln").Any() || current.EnumerateFiles("*.slnx").Any();
-
-                if (hasSolution)
-                    solutionDirTmp = current.FullName;
-
-                current = current.Parent;
-            }
-
-            if (solutionDirTmp == null) {
-                throw new SystemError($"Unable to determinate solution directory for current project working directory ({workingDir})");
-            }
-
-            solutionDir = solutionDirTmp;
-        }
+        string solutionDir = _cmdUtils.GetSolutionDirectory(workingDir)
+            ?? throw new SystemError($"Unable to determinate solution directory for current project working directory ({workingDir})");
 
         task.Increment(1);
         task.Description = "Building solution assemblies";
 
         _dotnetCmdUtils.Build(solutionDir);
 
-        // Getting dll assemblies that are from databases.
+        // Getting dll assemblies that are from dbTypes.
         task.Increment(1);
         task.Description = "Tracking assemblies";
 
-        char systemSeparator = Path.DirectorySeparatorChar;
-        string[] assemblyFilePaths = Directory.GetFiles(workingDir, "*.dll", SearchOption.AllDirectories);
-        IEnumerable<string> binAssemblies = assemblyFilePaths.Where(
-                x => x.Contains($"{systemSeparator}bin{systemSeparator}")
-            );
-
+        string[] binAsms = _cmdUtils.GetDirectoryAssembliesPaths(solutionDir);
 
         task.Increment(1);
         task.Description = "Detecting database assemblies";
 
         List<DatabaseProjectMetadata> dbProjsMetadatas = [];
-        foreach (string assemblyFile in binAssemblies) {
-            Assembly assembly = Assembly.LoadFrom(assemblyFile);
+        foreach (string binAsm in binAsms) {
+            Assembly asm = Assembly.LoadFrom(binAsm);
+            AssemblyName asmName = asm.GetName();
+            Type[] assemblyTypes = asm.GetTypes();
 
-            Type[] assemblyTypes = assembly.GetTypes();
-            IEnumerable<Type> databases = assemblyTypes
+            IEnumerable<Type> dbTypes = assemblyTypes
                 .Where(
-                        (type) => type.IsClass && !type.IsAbstract && typeof(IDatabase).IsAssignableFrom(type)
+                        (type) => type.IsClass && !type.IsAbstract && typeof(IDatabase).IsAssignableFrom(type) && type.Assembly.GetName().Name == asmName.Name
                     );
-
-            if (!databases.Any()) {
+            if (!dbTypes.Any())
                 continue;
-            }
 
-            if (databases.Count() > 1) {
+            if (dbTypes.Count() > 1) {
                 throw new SystemError(
-                        $"Only one database context is expected per assembly",
+                        $"Only one database context is expected per asm",
                         data: new Dictionary<string, object?> {
-                            { "Assembly", assembly.FullName },
-                            { "Database Contexts", string.Join(", ", databases.Select(db => db.FullName)) }
+                            { "Assembly", asm.FullName },
+                            { "Database Contexts", string.Join(", ", dbTypes.Select(db => db.FullName)) }
                         }
                     );
             }
 
+            if (dbProjsMetadatas.Any(dbPrjMetadata => dbPrjMetadata.DatabaseContext.Name == dbTypes.First()?.Name))
+                continue;
+
             DirectoryInfo? acumProjDir = new(
-                    Path.GetDirectoryName(assembly.Location)!
+                    Path.GetDirectoryName(asm.Location)!
                 );
             string? projectDir = null;
             while (acumProjDir != null && projectDir == null) {
@@ -460,15 +449,15 @@ public class MigrateDatabaseCommand : Command {
             }
 
             if (projectDir == null) {
-                throw new SystemError($"Unable to determinate project dir for assembly ({assembly.Location})");
+                throw new SystemError($"Unable to determinate project dir for asm ({asm.Location})");
             }
 
             dbProjsMetadatas.Add(
                     new DatabaseProjectMetadata {
-                        Name = assembly.GetName().Name ?? string.Empty,
+                        Assembly = asm,
                         Location = projectDir,
-                        Assembly = assembly,
-                        DatabaseContext = databases.First(),
+                        DatabaseContext = dbTypes.First(),
+                        Name = $"{asmName.Name}({asmName.Version})" ?? string.Empty,
                     }
                 );
         }

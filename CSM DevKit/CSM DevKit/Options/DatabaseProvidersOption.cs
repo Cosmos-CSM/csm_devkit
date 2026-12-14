@@ -13,15 +13,16 @@ public class DatabaseProvidersOption : Option<DatabaseProviders[]> {
     /// <summary>
     ///     Creates a new instance.
     /// </summary>
-    public DatabaseProvidersOption() 
+    public DatabaseProvidersOption()
         : base(
             "--db-providers",
         [
                 "-dbps",
                 "-dbp",
-                ]       
+                ]
             ) {
 
         AllowMultipleArgumentsPerToken = true;
+        Description = "Indicate the database providers to use to skip manual selection, split by space";
     }
 }

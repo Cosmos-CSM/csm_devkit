@@ -22,24 +22,29 @@ static public class Constants {
             public const string FileName = "CSharp_Migration_Designer.txt";
 
             /// <summary>
+            ///     File template replacement token for [Class Name]
+            /// </summary>
+            public const string ClassNameToken = "{CLASS_NAME_TOKEN}";
+
+            /// <summary>
             ///     File template replacement token for [Namespace].
             /// </summary>
-            public const string NamespaceToken = "NAMESPACE_TOKEN";
+            public const string NamespaceToken = "{NAMESPACE_TOKEN}";
 
             /// <summary>
             ///     File template remplacement token for generation [DATE]
             /// </summary>
-            public const string DateToken = "DATE_TOKEN";
+            public const string DateToken = "{DATE_TOKEN}";
 
             /// <summary>
             ///     File template replacement token for [DatabaseContext] type.
             /// </summary>
-            public const string DatabaseContextToken = "DB_CTX_TOKEN";
+            public const string DatabaseContextToken = "{DB_CTX_TOKEN}";
 
             /// <summary>
             ///     File template replacement token for [DatabaseProvider] value.
             /// </summary>
-            public const string DatabaseProviderToken = "DB_PROVIDER_TOKEN";
+            public const string DatabaseProviderToken = "{DB_PROVIDER_TOKEN}";
         }
     }
 }

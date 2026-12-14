@@ -2,6 +2,7 @@
 using System.CommandLine;
 
 using CSharp_Extension.Common.Utils;
+using CSharp_Extension.Common.Utils.Abstractions.Interfaces;
 using CSharp_Extension.Errors.Abstractions.Interfaces;
 
 using CSM_DevKit.Commands;
@@ -11,12 +12,14 @@ using CSM_DevKit.Common.Utils.Abstractions;
 internal class Program {
     private static int Main(string[] args) {
 
+
         ICommandUtils cmdUtils = new CommandUtils();
+        IConsoleUtils consoleUtils = new ConsoleUtils();
         IDotnetCommandUtils dotnetCmdUtils = new DotnetCommandUtils();
         IFileTemplatesUtils fileTemplateUtils = new FileTemplatesUtils();
 
         try {
-            MigrateDatabaseCommand migrateDatabaseCommand = new(cmdUtils, dotnetCmdUtils, fileTemplateUtils);
+            MigrateDatabaseCommand migrateDatabaseCommand = new(cmdUtils, consoleUtils, dotnetCmdUtils, fileTemplateUtils);
             SyncDatabaseCommand syncDatabaseCommand = new(cmdUtils, dotnetCmdUtils);
 
             DatabaseCommand databaseCommand = new(migrateDatabaseCommand, syncDatabaseCommand);
@@ -39,11 +42,14 @@ internal class Program {
                         EnableDefaultExceptionHandler = false,
                     }
                 );
+        } catch (Exception x) when (x is IError error) {
+            consoleUtils.Error(error);
+            return -1;
         } catch (Exception x) when (x.InnerException is IError error) {
-            ConsoleUtils.Exception(error);
+            consoleUtils.Error(error);
             return -1;
         } catch (Exception x) {
-            ConsoleUtils.Error(x.Message);
+            consoleUtils.Error(x.Message);
             return -1;
         }
     }

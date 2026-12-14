@@ -1,11 +1,18 @@
 ﻿using System.CommandLine;
+using System.Data;
 using System.Reflection;
 
 using CSharp_Database_Extension.Abstractions.Bases;
+using CSharp_Database_Extension.Abstractions.Interfaces;
+using CSharp_Database_Extension.Common.Models.Abstractions.Interfaces;
 
+using CSharp_Extension.Errors;
+
+using CSM_DevKit.Common.Spectre.Columns;
 using CSM_DevKit.Common.Utils.Abstractions;
 
-using Microsoft.IdentityModel.Tokens;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 using Spectre.Console;
 
@@ -48,48 +55,223 @@ public class SyncDatabaseCommand : Command {
     /// <param name="parseResult">
     ///     CMD context.
     /// </param>
-    public void OnAction(ParseResult parseResult) {
-        Status statusView = AnsiConsole.Status();
+    public async Task OnAction(ParseResult parseResult) {
+        // Based on working directory we determine if we are at a solution or project based working dir.
+        string? initWorkingDir = parseResult.GetValue(DatabaseCommand.WorkingDirectoryOption);
+        (string workingDir, bool? isSlnDir) = _cmdUtils.DeterminateWorkingDirectoryType(initWorkingDir, true);
 
-        statusView.Start(
-                "Loading information for database synchronization",
-                statusCtx => {
-                    // Based on working directory we determine if we are at a solution or project based working dir.
-                    string? initWorkingDir = parseResult.GetValue(DatabaseCommand.WorkingDirectoryOption);
-                    (string workingDir, _) = _cmdUtils.DeterminateWorkingDirectoryType(initWorkingDir, true);
+        Dictionary<string, object> viableDbs = DeterminateViableDatabases(workingDir, !(isSlnDir ?? false));
+        List<string> toSyncDbs = [];
+        if (viableDbs.Count <= 0) {
+            throw new SystemError(
+                "Undeterminated viable databases for synchronization.",
+                    data: new Dictionary<string, object?> {
+                        { "Working Dir", workingDir }
+                    }
+                );
+        } else if (viableDbs.Count == 1) {
+            toSyncDbs = [
+                    viableDbs.First().Key
+                ];
+        } else {
+            toSyncDbs = AnsiConsole.Prompt(
+                new MultiSelectionPrompt<string>().AddChoices(
+                        viableDbs.Select(
+                                viableDb => viableDb.Key
+                            )
+                    )
+                );
+        }
 
-                    statusCtx.Status("Building working directory assemblies");
-                    _dotnetCmdUtils.Build(workingDir);
+        Progress progressView = AnsiConsole.Progress().Columns(
+                new TaskDescriptionColumn(),
+                new ProgressBarColumn {
+                },
+                new PercentageColumn(),
+                new CustomElapsedTimeColumn()
+            )
+            .AutoClear(false);
 
-                    // After getting sanitized working directory, we get all .csproj metadata to determine database dependencies.
-                    statusCtx.Status("Determinating viable database projects");
-                    string[] workingDirProjects = Directory.GetFiles(workingDir, "*.csproj", SearchOption.AllDirectories);
-                    foreach (string projectFilePath in workingDirProjects) {
+        Type dbFacadeType = typeof(RelationalDatabaseFacadeExtensions);
+        PropertyInfo? dbCtxDbProp = typeof(DbContext).GetProperty(nameof(DbContext.Database));
+        MethodInfo? dbFacadeMigrateMethod = dbFacadeType.GetMethod(
+                nameof(RelationalDatabaseFacadeExtensions.MigrateAsync),
+                [
+                    typeof(DatabaseFacade),
+                    typeof(CancellationToken)
+                ]
+            );
+        MethodInfo? getPendingMigrationsAsync = dbFacadeType.GetMethod(nameof(RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync));
+        MethodInfo? migrateAsync = dbFacadeType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(
+                method => {
+                    if (method.Name != nameof(RelationalDatabaseFacadeExtensions.MigrateAsync))
+                        return false;
 
-                        string? projectDir = Path.GetDirectoryName(projectFilePath);
-                        if(projectDir == null)
-                            continue;
+                    ParameterInfo[] parameters = method.GetParameters();
+                    return parameters.Length == 2 && parameters[1].ParameterType == typeof(CancellationToken);
+                }
+            );
 
-                        string projectFileName = Path.GetFileNameWithoutExtension(projectFilePath);
-                        IEnumerable<string> projectDlls = Directory.GetFiles(projectDir, $"{projectFileName}.dll")
-                            .Where(
-                                    projectDll => projectDll.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
-                                );
-                        if(projectDlls.IsNullOrEmpty() || projectDlls.Count() > 1)
-                            continue;
+        if (dbCtxDbProp == null || getPendingMigrationsAsync == null || migrateAsync == null || dbFacadeMigrateMethod == null) {
+            return;
+        }
 
-                        string projectDllPath = projectDlls.First();
-                        Assembly projectAssembly = Assembly.LoadFrom(projectDllPath);
+        await progressView.StartAsync(
+                async progressCtx => {
+                    List<Task> syncTasks = [];
+                    foreach (string toSyncDb in toSyncDbs) {
+                        object dbRef = viableDbs[toSyncDb];
+                        Task syncTask = Task.Run(
+                                async () => {
+                                    object? dbFacade = dbCtxDbProp.GetValue(dbRef);
+                                    if (dbFacade == null) {
+                                        return;
+                                    }
 
-                        IEnumerable<Type> designerTypes = projectAssembly.GetTypes().Where(
-                                type => type.IsAssignableTo(typeof(DatabaseDesignerBase<>))
+                                    IEnumerable<string> pendingMigrations = await (Task<IEnumerable<string>>)getPendingMigrationsAsync.Invoke(null, [dbFacade, CancellationToken.None])!;
+                                    ProgressTask taskCtx = progressCtx.AddTask($"Synchronizing: {toSyncDb} with [yellow] {pendingMigrations.Count()} pending migrations [/]");
+
+                                    Task migrationTask = (Task)migrateAsync.Invoke(
+                                            null,
+                                            [dbFacade, CancellationToken.None]
+                                        )!;
+
+                                    await migrationTask;
+                                    taskCtx.Value = 100;
+                                }
                             );
 
-                        if(designerTypes.IsNullOrEmpty()) {
+                        syncTasks.Add(syncTask);
+                    }
+
+                    await Task.WhenAll(syncTasks);
+                }
+            );
+    }
+
+    /// <summary>
+    ///     Determinates the viable database conteext to be synchronized.
+    /// </summary>
+    /// <param name="workingDir">
+    ///     Working directory to determinate viable databases.
+    /// </param>
+    /// <param name="isPrjDir">
+    ///     Whether current working directory is project or solution scoped.
+    /// </param>
+    /// <returns>
+    ///     Determinated viable databases for synchronization.
+    ///     <list type="bullet">
+    ///         <item>
+    ///             <c>Key</c>: The database descriptive name, as: {DbContextName} ({DbContextSignature}) {{{DbContextProvider}}} 
+    ///         </item>
+    ///         <item>
+    ///             <c>Value</c>: The database context built instance.
+    ///         </item>
+    ///     </list> 
+    /// </returns>
+    Dictionary<string, object> DeterminateViableDatabases(string workingDir, bool isPrjDir) {
+        Status statusView = AnsiConsole.Status();
+
+        Dictionary<string, object> viableDatabases = [];
+        statusView.Start(
+                "Loading data for database synchronization",
+                statusCtx => {
+                    statusCtx.Status("Building working directory assemblies");
+                    _dotnetCmdUtils.Build(
+                            workingDir,
+                            !isPrjDir ? null : ["EnableDynamicLoading=true"] //This attribute allows the plugin to be built with their dependencies.
+                        );
+
+                    // After getting sanitized working directory, we get all .csproj metadata to determine database dependencies.
+                    statusCtx.Status("Determinating viable databases");
+                    string[] prjMetadatas = Directory.GetFiles(workingDir, "*.csproj", SearchOption.AllDirectories);
+
+                    foreach (string prjMetadata in prjMetadatas) {
+                        string? prjDir = Path.GetDirectoryName(prjMetadata);
+                        if (prjDir == null)
                             continue;
+
+                        string prjFileName = Path.GetFileNameWithoutExtension(prjMetadata);
+                        string? prjPluginPath = Directory
+                            .EnumerateFiles(
+                                prjDir,
+                                $"{prjFileName}.dll",
+                                SearchOption.AllDirectories
+                            )
+                            .Where(path =>
+                                path.Contains(
+                                    $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
+                                    StringComparison.OrdinalIgnoreCase
+                                )
+                            )
+                            .OrderByDescending(File.GetLastWriteTimeUtc)
+                            .FirstOrDefault();
+                        if (prjPluginPath == null)
+                            continue;
+
+                        Assembly prjAsm = Assembly.LoadFrom(prjPluginPath);
+                        Type[] prjAsmTypes = prjAsm.GetTypes();
+
+                        IEnumerable<Type> designerReflecs = prjAsmTypes.Where(
+                                type => {
+                                    Type? resolvedType = type;
+                                    while (resolvedType != null) {
+                                        Type dbDesignerType = typeof(DatabaseDesignerBase<>);
+                                        if (
+                                            resolvedType.IsGenericType
+                                        ) {
+                                            Type genericDef = resolvedType.GetGenericTypeDefinition();
+
+                                            if (genericDef.Name == dbDesignerType.Name)
+                                                return true;
+                                        }
+
+                                        resolvedType = resolvedType.BaseType!;
+                                    }
+
+                                    return false;
+                                }
+                            );
+
+                        AssemblyName prjAsmName = prjAsm.GetName();
+                        if (!designerReflecs.Any() || prjAsmName.Name == null)
+                            continue;
+
+                        foreach (Type designerReflec in designerReflecs) {
+                            object? designerInst = Activator.CreateInstance(designerReflec);
+                            if (designerInst == null)
+                                continue;
+
+                            MethodInfo? createDbMethod = designerReflec.GetMethod(nameof(DatabaseDesignerBase<>.CreateDbContext));
+                            if (createDbMethod == null)
+                                continue;
+
+                            object? dbInst = createDbMethod.Invoke(
+                                    designerInst,
+                                    [
+                                            Array.Empty<string>()
+                                        ]
+                                );
+                            if (dbInst == null)
+                                continue;
+
+                            Type dbInstType = dbInst.GetType();
+                            bool isDatabase = dbInstType
+                                .GetInterfaces()
+                                .Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDatabase<>));
+
+                            if (!isDatabase)
+                                continue;
+
+                            IDatabaseMetadata? dbOptions = (IDatabaseMetadata?)dbInstType.GetProperty(nameof(IDatabase<>.DatabaseOptions))?.GetValue(dbInst);
+
+                            viableDatabases.Add($"{dbInst.GetType().Name} ({dbOptions?.Signature}) {{{dbOptions?.Provider}}}", dbInst);
                         }
                     }
                 }
             );
+
+        return viableDatabases;
     }
 }

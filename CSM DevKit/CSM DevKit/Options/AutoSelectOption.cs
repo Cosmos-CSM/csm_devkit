@@ -19,5 +19,7 @@ public class AutoSelectOption : Option<bool> {
                 "-a-select"
                 ]
         ) {
+
+        Description = "Indicates to automatically select options when there are only one";
     }
 }

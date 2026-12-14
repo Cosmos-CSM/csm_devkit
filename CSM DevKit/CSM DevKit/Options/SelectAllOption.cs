@@ -16,5 +16,7 @@ public class SelectAllOption : Option<bool> {
                 "s-all"
                 ]
             ) {
+
+        Description = "Indicates to seelect all available options for optional choices";
     }
 }

@@ -32,4 +32,29 @@ public interface ICommandUtils {
     ///     Thrown on no valid scope found for current command working directory.
     /// </exception>
     (string workingDir, bool? isSolutionDir) DeterminateWorkingDirectoryType(string? workingDir, bool strictCheck = false);
+
+    /// <summary>
+    ///     Gets the given <paramref name="workingDir"/> immediate solution directory.
+    /// </summary>
+    /// <param name="workingDir">
+    ///     Working directory to calcualte immediate solution directory.
+    /// </param>
+    /// <returns>
+    ///     Solution directory found.
+    /// </returns>
+    string? GetSolutionDirectory(string workingDir);
+
+    /// <summary>
+    ///     Gets the given <paramref name="workingDir"/> assemblies (.dll) found.
+    /// </summary>
+    /// <param name="workingDir">
+    ///     Working directory to get assemblies.
+    /// </param>
+    /// <param name="sdkVersion">
+    ///     Version of the target sdk assemblies are needed for. By default will use <see cref="Environment.Version"/>
+    /// </param>
+    /// <returns>
+    ///     Assemblies paths found.
+    /// </returns>
+    string[] GetDirectoryAssembliesPaths(string workingDir, int? sdkVersion = null);
 }

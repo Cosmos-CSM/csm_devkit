@@ -14,7 +14,8 @@ public class WorkingDirectoryOption : Option<string> {
         : base(
             "--workingDirectory",
             [
-                    "-wd"
+                    "-wd",
+                    "--workingDir"
                 ]
             ) {
 

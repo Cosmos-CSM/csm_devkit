@@ -13,10 +13,13 @@ public interface IDotnetCommandUtils {
     /// <param name="workingDir">
     ///     Dotnet working directory to build.
     /// </param>
+    /// <param name="params">
+    ///     Command parameters.
+    /// </param>
     /// <returns>
     ///     System command output.
     /// </returns>
-    SystemCommandOutput Build(string workingDir);
+    SystemCommandOutput Build(string workingDir, List<string>? @params = null);
 
     /// <summary>
     ///     Invokes dotnet to restore assemblies.
