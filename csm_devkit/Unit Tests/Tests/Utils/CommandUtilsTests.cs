@@ -23,9 +23,19 @@ public class CommandUtilsTests {
     /// </summary>
     [Fact]
     public void GetSolutionDirectory_TracksCorrectlyDirectory_FromProjectDirectory() {
-        //Setup 
-        string exSlnDir = @"C:\Solutions\TestSolution";
-        string prjDir = $@"{exSlnDir}\TestProject";
+        //Arrange
+        string root = Path.GetPathRoot(
+                Environment.CurrentDirectory
+            )!;
+        string exSlnDir = Path.Combine(
+            root,
+            "Solutions",
+            "TestSolution"
+        );
+        string prjDir = Path.Combine(
+            exSlnDir,
+            "TestProject"
+        );
         fileSysMock.AddDirectory(prjDir);
         fileSysMock.AddFile(
                 $@"{exSlnDir}\TestSolution.sln",
