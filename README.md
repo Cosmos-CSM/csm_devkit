@@ -17,4 +17,4 @@ To install correctly the CMDLine tool, you need to follow the next steps:
 3. You're readdy to use it.
 
     ```bash
-    csmdk db
+    csm db
