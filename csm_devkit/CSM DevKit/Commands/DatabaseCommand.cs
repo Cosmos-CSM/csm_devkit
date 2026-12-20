@@ -1,5 +1,4 @@
-﻿using System.CommandLine;
-
+﻿using CSM_DevKit.Commands.Abstractions.Bases;
 using CSM_DevKit.Options;
 
 namespace CSM_DevKit.Commands;
@@ -7,7 +6,7 @@ namespace CSM_DevKit.Commands;
 /// <summary>
 ///     Represents commands for Database interactions.
 /// </summary>
-public partial class DatabaseCommand : Command {
+public partial class DatabaseCommand : CommandBase {
 
     /// <summary>
     ///     Instance to track [online] option value at this command scope. 
@@ -30,18 +29,16 @@ public partial class DatabaseCommand : Command {
     /// <param name="subCommands">
     ///     Inner sub commands.
     /// </param>
-    public DatabaseCommand(params Command[] subCommands)
+    public DatabaseCommand(params CommandBase[] subCommands)
         : base(
             "db",
-            "Database update related commands"
+            "Database update related commands",
+            [
+                    OnlineOption,
+                    DatabaseOption,
+                    WorkingDirectoryOption,
+                ],
+            subCommands: subCommands
         ) {
-
-        Add(OnlineOption);
-        Add(DatabaseOption);
-        Add(WorkingDirectoryOption);
-
-        foreach (Command subCommand in subCommands) {
-            Add(subCommand);
-        }
     }
 }

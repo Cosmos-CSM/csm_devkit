@@ -9,6 +9,7 @@ using CSharp_Extension.Common.Extensions;
 using CSharp_Extension.Common.Utils.Abstractions.Interfaces;
 using CSharp_Extension.Errors;
 
+using CSM_DevKit.Commands.Abstractions.Bases;
 using CSM_DevKit.Common.Models;
 using CSM_DevKit.Common.Spectre.Columns;
 using CSM_DevKit.Common.Utils.Abstractions;
@@ -23,7 +24,7 @@ namespace CSM_DevKit.Commands;
 /// <summary>
 ///     A command that generates EntityFramework migration scripts for the database model.
 /// </summary>
-public class MigrateDatabaseCommand : Command {
+public class MigrateDatabaseCommand : CommandBase {
 
     /// <summary>
     ///     Command paramter access for Auto Select.
@@ -80,17 +81,18 @@ public class MigrateDatabaseCommand : Command {
     )
     : base(
         "migrate",
-        "Generates EntityFramework migration scripts"
+        "Generates EntityFramework migration scripts",
+        [
+                CommentOption,
+                SelectAllOption,
+                AutoSelectOption,
+                DatabaseProvidersOption,
+            ]
     ) {
         _cmdUtils = cmdUtils;
         _consoleUtils = consoleUtils;
         _dotnetCmdUtils = dotnetCmdUtils;
         _fileTemplateUtils = fileTemplateUtils;
-
-        Add(AutoSelectOption);
-        Add(SelectAllOption);
-        Add(CommentOption);
-        Add(DatabaseProvidersOption);
 
         SetAction(OnAction);
     }

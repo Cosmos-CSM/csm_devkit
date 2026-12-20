@@ -8,6 +8,7 @@ using CSharp_Database_Extension.Common.Models.Abstractions.Interfaces;
 
 using CSharp_Extension.Errors;
 
+using CSM_DevKit.Commands.Abstractions.Bases;
 using CSM_DevKit.Common.Spectre.Columns;
 using CSM_DevKit.Common.Utils.Abstractions;
 
@@ -21,7 +22,7 @@ namespace CSM_DevKit.Commands;
 /// <summary>
 ///     Represents the database synchronize command, used to apply EF Shaped databases migrations to local instances.
 /// </summary>
-public class SyncDatabaseCommand : Command {
+public class SyncDatabaseCommand : CommandBase {
 
     /// <summary>
     ///     Command utils dependency.
