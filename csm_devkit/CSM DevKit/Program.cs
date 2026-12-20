@@ -31,11 +31,6 @@ internal class Program {
                 Subcommands = {
                     databaseCommand,
                 },
-                Aliases = {
-                    "csm",
-                    "cdk",
-                    "dk"
-                },
             };
 
             return rootCommand
