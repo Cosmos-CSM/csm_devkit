@@ -91,13 +91,16 @@ public class CommandUtils
 
     /// <inheritdoc/>
     public string? GetSolutionDirectory(string workingDir) {
+        Console.WriteLine(workingDir);
         IDirectoryInfo? current = _fileSys.DirectoryInfo.New(workingDir);
         string? solutionDirTmp = null;
         while (solutionDirTmp == null && current != null) {
             bool hasSolution = current.GetFiles().Any(f => f.Extension is ".sln" or ".slnx");
 
-            if (hasSolution)
+            if (hasSolution) {
                 solutionDirTmp = current.FullName;
+                Console.WriteLine($"IS SOlution: {solutionDirTmp}");
+            }
 
             current = current.Parent;
         }
