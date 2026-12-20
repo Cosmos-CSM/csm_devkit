@@ -24,15 +24,15 @@ public class CommandUtilsTests {
     [Fact]
     public void GetSolutionDirectory_TracksCorrectlyDirectory_FromProjectDirectory() {
         //Arrange
-        string root = Path.GetPathRoot(
+        string root = fileSysMock.Path.GetPathRoot(
                 Environment.CurrentDirectory
             )!;
-        string exSlnDir = Path.Combine(
+        string exSlnDir = fileSysMock.Path.Combine(
             root,
             "Solutions",
             "TestSolution"
         );
-        string prjDir = Path.Combine(
+        string prjDir = fileSysMock.Path.Combine(
             exSlnDir,
             "TestProject"
         );
