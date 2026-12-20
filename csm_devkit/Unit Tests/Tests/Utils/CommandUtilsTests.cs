@@ -38,7 +38,7 @@ public class CommandUtilsTests {
         );
         fileSysMock.AddDirectory(prjDir);
         fileSysMock.AddFile(
-                $@"{exSlnDir}\TestSolution.sln",
+                fileSysMock.Path.Combine(exSlnDir, "TestSolution.sln"),
                 new MockFileData("Solution")
             );
 
