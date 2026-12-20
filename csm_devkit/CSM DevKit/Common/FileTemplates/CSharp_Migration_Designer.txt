@@ -1,0 +1,44 @@
+﻿using CSharp_Database_Extension.Abstractions.Bases;
+using CSharp_Database_Extension.Common.Enums;
+using CSharp_Database_Extension.Common.Models;
+using CSharp_Database_Extension.Common.Utils;
+
+using CSharp_Extension.Common.Utils;
+using CSharp_Extension.Common.Utils.Abstractions.Interfaces;
+
+namespace {NAMESPACE_TOKEN};
+
+/// Auto-Generated file by CSM DevKit auto migrations generation per provider ({DATE_TOKEN})[UTC]. 
+///
+///
+/// Design time dependencies usage can be replaced but everytime a new migration is called they will be overwritten, since
+/// for design time dependencies are only needed for dependencies requirements and not actual runtime calculations.
+
+public sealed class {CLASS_NAME_TOKEN}
+    : DatabaseDesignerBase<{DB_CTX_TOKEN}> {
+
+    public DesignTimeDbContextFactory() 
+        : base(
+            new ConsoleUtils()
+        ) {
+    }
+
+    override public {DB_CTX_TOKEN} CreateDatabase(string[] args) {
+        /// Please replace signature after migration file is generated.
+        DatabaseOptions<{DB_CTX_TOKEN}> options = new() {
+            Provider = {DB_PROVIDER_TOKEN},
+            Migrations = GetType().Assembly,
+            Signature = ""
+        };
+
+        ISystemUtils systemUtils = new SystemUtils();
+        return new {DB_CTX_TOKEN}(
+                options,
+                new DatabaseDeps {
+                    SystemUtils = systemUtils,
+                    ConsoleUtils = _consoleUtils,
+                    DatabaseUtils = new DatabaseUtils(systemUtils),
+                }
+            );
+    }
+}
