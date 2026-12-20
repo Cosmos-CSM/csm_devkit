@@ -1,4 +1,6 @@
-﻿using CSharp_Extension.Errors;
+﻿using System.IO.Abstractions;
+
+using CSharp_Extension.Errors;
 
 using CSM_DevKit.Common.Utils.Abstractions;
 
@@ -10,9 +12,18 @@ public class CommandUtils
     : ICommandUtils {
 
     /// <summary>
+    ///     File system access.
+    /// </summary>
+    readonly IFileSystem _fileSys;
+
+    /// <summary>
     ///     Creates a new instance.
     /// </summary>
-    public CommandUtils() {
+    /// <param name="fileSys">
+    ///     File system.
+    /// </param>
+    public CommandUtils(IFileSystem fileSys) {
+        _fileSys = fileSys;
     }
 
     /// <inheritdoc/>
@@ -80,7 +91,7 @@ public class CommandUtils
 
     /// <inheritdoc/>
     public string? GetSolutionDirectory(string workingDir) {
-        DirectoryInfo? current = new(workingDir);
+        IDirectoryInfo? current = _fileSys.DirectoryInfo.New(workingDir);
         string? solutionDirTmp = null;
         while (solutionDirTmp == null && current != null) {
             bool hasSolution = current.GetFiles().Any(f => f.Extension is ".sln" or ".slnx");

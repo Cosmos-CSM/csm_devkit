@@ -15,7 +15,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="xunit.v3.mtp-v2" Version="3.2.2" />
+    <PackageReference Include="System.IO.Abstractions" Version="23.1.1" />
+    <PackageReference Include="System.IO.Abstractions.TestingHelpers" Version="23.1.1" />
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
   </ItemGroup>
 
   <ItemGroup>
@@ -24,7 +26,10 @@
 
   <ItemGroup>
     <Folder Include="Tests\Commands\" />
-    <Folder Include="Tests\Utils\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CSM DevKit\CSM DevKit.csproj" />
   </ItemGroup>
 
 </Project>

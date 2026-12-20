@@ -1,5 +1,6 @@
 ﻿
 using System.CommandLine;
+using System.IO.Abstractions;
 
 using CSharp_Extension.Common.Utils;
 using CSharp_Extension.Common.Utils.Abstractions.Interfaces;
@@ -13,7 +14,9 @@ internal class Program {
     private static int Main(string[] args) {
 
 
-        ICommandUtils cmdUtils = new CommandUtils();
+        ICommandUtils cmdUtils = new CommandUtils(
+                new FileSystem()
+            );
         IConsoleUtils consoleUtils = new ConsoleUtils();
         IDotnetCommandUtils dotnetCmdUtils = new DotnetCommandUtils();
         IFileTemplatesUtils fileTemplateUtils = new FileTemplatesUtils();
